@@ -435,6 +435,16 @@ table.absen td:last-child { text-align: right; font-weight: 600; }
 .ma-senja { --ma-aksen: #9A4A1B; }
 .ma-kertas { --ma-aksen: #4A4A52; }
 
+.ma-jendela { margin: 0 0 14px; border: 1px solid var(--garis-tipis); background: #fff; color: var(--tinta); border-radius: 10px; padding: 8px 13px; font: 700 13px/1.2 'Plus Jakarta Sans', sans-serif; cursor: pointer; }
+.ma-jendela:hover { background: var(--jade-muda); }
+.mt-tautan { color: var(--ma-aksen, #1f7a4d); font-weight: 700; text-decoration: underline; background: none; border: 0; padding: 0; cursor: pointer; font: 700 14.5px/1.5 'Plus Jakarta Sans', sans-serif; }
+.ma-ov { position: fixed; inset: 0; background: rgba(15, 23, 20, .55); z-index: 9000; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.ma-jen { background: #fff; color: var(--tinta); width: min(760px, 100%); max-height: 92vh; border-radius: 16px; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,.25); overflow: hidden; }
+.ma-jen-kepala { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--garis-tipis); }
+.ma-jen-kepala b { font: 800 16px/1.35 'Plus Jakarta Sans', sans-serif; }
+.ma-jen-tutup { border: 0; background: var(--kertas, #f4f4f1); width: 34px; height: 34px; border-radius: 50%; font-size: 20px; cursor: pointer; }
+.ma-jen-isi { padding: 16px 20px 22px; overflow: auto; }
+.ma-pdf { width: 100%; height: 70vh; border: 0; border-radius: 10px; margin-bottom: 12px; background: #eee; }
 .ma-badan .mt-h1 { font: 800 18px/1.35 'Plus Jakarta Sans', sans-serif; color: var(--ma-aksen); margin: 17px 0 7px; }
 .ma-badan .mt-h2 { font: 700 15.5px/1.35 'Plus Jakarta Sans', sans-serif; color: var(--tinta); margin: 15px 0 6px; }
 .ma-badan .mt-h3 { font: 700 13.5px/1.4 'Plus Jakarta Sans', sans-serif; color: var(--tinta-2); margin: 12px 0 5px; }
@@ -1389,6 +1399,8 @@ function maBlok(b) {
     case 'h3': return '<h4 class="mt-h3">' + esc(b.isi) + '</h4>';
     case 'quote': return '<blockquote class="mt-q">' + esc(b.isi) + '</blockquote>';
     case 'kode': return '<pre class="mt-kode">' + esc(b.isi) + '</pre>';
+    case 'tautan': return '<p class="mt-p"><a class="mt-tautan" href="' + esc(b.url) + '" target="_blank" rel="noopener noreferrer">' + esc(b.judul || b.url) + ' \u2197</a></p>';
+    case 'berkas': return '<p class="mt-p"><button class="mt-tautan" type="button" data-berkas="' + esc(b.url) + '" data-judul="' + esc(b.judul || 'Bacaan') + '">\u{1F4C4} ' + esc(b.judul || 'Buka berkas') + '</button></p>';
     case 'pisah': return '<hr class="mt-pisah">';
     case 'ul':
     case 'ol': {
@@ -1413,6 +1425,48 @@ function maBlok(b) {
   }
 }
 
+/* Jendela baca: materi tampil di atas halaman, tanpa meninggalkan portal. */
+function jendelaBaca(id) {
+  var daftar = (ST.data && ST.data.materiAjar) || [];
+  var m = null;
+  for (var i = 0; i < daftar.length; i++) { if (String(daftar[i].id) === String(id)) { m = daftar[i]; break; } }
+  if (!m) return;
+  var lama = document.getElementById('ma-ov');
+  if (lama) lama.parentNode.removeChild(lama);
+  var ov = document.createElement('div');
+  ov.id = 'ma-ov';
+  ov.className = 'ma-ov';
+  ov.innerHTML = '<div class="ma-jen" role="dialog" aria-modal="true" aria-label="' + esc(m.judul) + '">'
+    + '<div class="ma-jen-kepala"><b>' + esc(m.judul) + '</b><button class="ma-jen-tutup" type="button" aria-label="Tutup">\u00D7</button></div>'
+    + '<div class="ma-jen-isi">' + (m.blok || []).map(maBlok).join('') + '</div></div>';
+  document.body.appendChild(ov);
+  var tutup = function () {
+    if (ov.parentNode) ov.parentNode.removeChild(ov);
+    document.removeEventListener('keydown', kunci);
+  };
+  var kunci = function (e) { if (e.key === 'Escape') tutup(); };
+  ov.addEventListener('click', function (e) {
+    if (e.target === ov || (e.target.closest && e.target.closest('.ma-jen-tutup'))) { tutup(); return; }
+    var bk = e.target.closest ? e.target.closest('[data-berkas]') : null;
+    if (bk) bukaBerkas(bk.getAttribute('data-berkas'), bk.getAttribute('data-judul'));
+  });
+  document.addEventListener('keydown', kunci);
+}
+
+/* Pratinjau berkas hanya untuk alamat pratinjau Google Drive yang dikirim guru. */
+function bukaBerkas(url, judul) {
+  if (!/^https:\/\/drive\.google\.com\/file\/d\/[\w-]+\/preview$/.test(String(url || ''))) return;
+  var isi = document.querySelector('#ma-ov .ma-jen-isi');
+  if (!isi) return;
+  var lama = isi.querySelector('.ma-pdf');
+  if (lama) lama.parentNode.removeChild(lama);
+  var f = document.createElement('iframe');
+  f.className = 'ma-pdf';
+  f.src = url;
+  f.title = judul || 'Bacaan';
+  isi.insertBefore(f, isi.firstChild);
+}
+
 function blokMateriAjar(d) {
   var daftar = (d && d.materiAjar) || [];
   if (!daftar.length) return '';
@@ -1425,7 +1479,7 @@ function blokMateriAjar(d) {
       + (m.ringkas ? esc(m.ringkas) + ' \u00B7 ' : '')
       + esc(m.mapel || '') + (m.tanggal ? ' \u00B7 ' + tgl(m.tanggal) : '')
       + '</small></span><span class="ma-panah">\u203A</span></button>'
-      + '<div class="ma-badan">' + (m.blok || []).map(maBlok).join('') + '</div>'
+      + '<div class="ma-badan"><button class="ma-jendela" type="button" data-jendela="' + esc(m.id) + '">\u{1F4D6} Baca di jendela</button>' + (m.blok || []).map(maBlok).join('') + '</div>'
       + '</div>';
   }).join('');
 }
@@ -1843,6 +1897,10 @@ function pasangPeristiwa() {
       var kartu = b.parentNode;
       if (kartu) kartu.classList.toggle('buka', !!ST.materiBuka[id]);
     });
+  });
+
+  [].slice.call(document.querySelectorAll('[data-jendela]')).forEach(function (b) {
+    b.addEventListener('click', function (e) { e.stopPropagation(); jendelaBaca(b.getAttribute('data-jendela')); });
   });
 
   var salin = el('btn-salin');
